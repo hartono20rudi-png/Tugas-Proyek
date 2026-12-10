@@ -1,0 +1,15 @@
+<?php
+require_once __DIR__.'/includes/functions.php'; require_role(['admin']); verify_csrf();
+if($_SERVER['REQUEST_METHOD']==='POST'){
+try{$nama=trim($_POST['nama']??'');$email=trim($_POST['email']??'');$role=$_POST['role']??'';$unit=(int)($_POST['unit_id']??0);$pass=$_POST['password']??'';
+if($nama===''||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($role,['admin','developer','operator'],true))throw new RuntimeException('Data pengguna tidak valid.');
+if($role==='operator' && !$unit)throw new RuntimeException('Operator wajib memiliki perangkat daerah.');
+if(strlen($pass)<8)throw new RuntimeException('Password minimal 8 karakter.');
+$s=db()->prepare('INSERT INTO users(nama,email,password,role,unit_id) VALUES(?,?,?,?,?)');$s->execute([$nama,$email,password_hash($pass,PASSWORD_DEFAULT),$role,$role==='operator'?$unit:null]);flash('success','Pengguna berhasil ditambahkan.');
+}catch(Throwable $e){flash('error',$e->getMessage());} redirect('/users.php');
+}
+$users=db()->query('SELECT u.id,u.nama,u.email,u.role,u.aktif,p.nama_unit FROM users u LEFT JOIN perangkat_daerah p ON p.id=u.unit_id ORDER BY u.nama')->fetchAll();$units=db()->query('SELECT * FROM perangkat_daerah ORDER BY nama_unit')->fetchAll();
+include __DIR__.'/includes/header.php'; ?>
+<h2 class="page-title mb-3">Manajemen Pengguna</h2><div class="row g-3"><div class="col-lg-4"><div class="card p-3"><h5>Tambah Pengguna</h5><form method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><div class="mb-2"><label class="form-label">Nama</label><input class="form-control" name="nama" required></div><div class="mb-2"><label class="form-label">Email</label><input class="form-control" type="email" name="email" required></div><div class="mb-2"><label class="form-label">Peran</label><select class="form-select" name="role"><option value="operator">Operator</option><option value="developer">Developer</option><option value="admin">Admin</option></select></div><div class="mb-2"><label class="form-label">Perangkat Daerah (untuk Operator)</label><select class="form-select" name="unit_id"><option value="0">-- Pilih --</option><?php foreach($units as $unit): ?><option value="<?= (int)$unit['id'] ?>"><?= e($unit['nama_unit']) ?></option><?php endforeach; ?></select></div><div class="mb-3"><label class="form-label">Password awal</label><input class="form-control" type="password" name="password" minlength="8" required></div><button class="btn btn-primary w-100">Tambah Pengguna</button></form></div></div>
+<div class="col-lg-8"><div class="card p-3"><h5>Daftar Pengguna</h5><div class="table-responsive"><table class="table"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Unit</th><th>Status</th></tr></thead><tbody><?php foreach($users as $x): ?><tr><td><?= e($x['nama']) ?></td><td><?= e($x['email']) ?></td><td><?= e($x['role']) ?></td><td><?= e($x['nama_unit']??'-') ?></td><td><?= $x['aktif']?'Aktif':'Nonaktif' ?></td></tr><?php endforeach; ?></tbody></table></div></div></div></div>
+<?php include __DIR__.'/includes/footer.php'; ?>
